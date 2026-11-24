@@ -1,7 +1,7 @@
-"""Typer CLI: ``gremlin status | levels | login | logout | catalogs | validate``.
+"""Typer CLI: ``gauger status | levels | login | logout | catalogs | validate``.
 
 Global options (before the subcommand): ``--host``, ``--timeout``,
-``--no-keyring``, ``-v`` — e.g. ``gremlin --host legacy status -u alice``.
+``--no-keyring``, ``-v`` — e.g. ``gauger --host legacy status -u alice``.
 """
 
 from __future__ import annotations

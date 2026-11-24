@@ -467,7 +467,7 @@ All authenticated with `x-access-token` where the app is logged in. The old
 ```
 
 A complete, runnable implementation of this recipe is provided in two forms:
-the **`gremlin` package + `gremlin` CLI** (httpx/pydantic/typer — `uv run gremlin status …`),
+the **`gauger` package + `gauger` CLI** (httpx/pydantic/typer — `uv run gauger status …`),
 and **`reference/gremlin_client.py`** (stdlib-only, runs anywhere with no dependencies).
 
 ---

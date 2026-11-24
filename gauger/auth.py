@@ -13,12 +13,12 @@ class TokenStore:
 
     The token is written to the OS credential store (Windows Credential
     Manager / macOS Keychain / Secret Service) under service
-    ``gremlin-tank-client``, keyed by username — mirroring the app's
+    ``gauger``, keyed by username — mirroring the app's
     AsyncStorage keys. A missing or broken keyring backend falls back to the
     ``GREMLIN_TOKEN`` environment variable, then to in-memory only.
     """
 
-    SERVICE = "gremlin-tank-client"
+    SERVICE = "gauger"
 
     def __init__(self, username: Optional[str] = None, use_keyring: bool = True):
         self.username = username

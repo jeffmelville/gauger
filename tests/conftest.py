@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from gremlin import GremlinClient
+from gauger import GremlinClient
 
 CONSUMER = "https://brite2.com"
 CATALOGS = "https://tank-monitor.brite2.com/"

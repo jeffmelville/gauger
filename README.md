@@ -1,15 +1,19 @@
-# GREMLIN® Tank Monitoring — client library & CLI
+# gauger — client library & CLI for GREMLIN® tank monitors
+
+*gauger* (n.) — one who measures the contents of a tank. This is a digital one.
 
 Unofficial client for the Angus Energy **GREMLIN** oil/propane tank-monitor
 consumer API, reverse-engineered from the official Android app
 (v5.1.5's plain-JS bundle, cross-checked against v5.9.5's Hermes bytecode).
+The name avoids the crowded `gremlin` namespace on PyPI
+(Apache TinkerPop's graph client lives there).
 
 Everything the app does on the wire, this repo reproduces — and documents:
 
 - **[`GREMLIN_API.md`](GREMLIN_API.md)** — full endpoint reference: hosts, auth
   model, request/response shapes, quirks, and the v5.1.5 → v5.9.5 delta
   (host moves to `brite2.com`, dead services, new `?startDate=` param)
-- **`gremlin` package + CLI** — typed, tested, production-shaped client
+- **`gauger` package + CLI** — typed, tested, production-shaped client
   (httpx, pydantic, tenacity, typer, rich, keyring)
 - **`reference/gremlin_client.py`** — the same API in one zero-dependency
   stdlib file that runs anywhere, no install required
@@ -25,12 +29,12 @@ Everything the app does on the wire, this repo reproduces — and documents:
 ```bash
 uv sync                                # create .venv, install everything
 
-uv run gremlin login myuser            # sign in once; token → OS keyring
-uv run gremlin status -u myuser        # tank report; no password needed now
-uv run gremlin status -u myuser --json # machine-readable (cron / scripts / HA)
-uv run gremlin levels -u myuser 7      # reading history for tank key 7
-uv run gremlin catalogs                # monitor models + tank presets (no auth)
-uv run gremlin validate 00012345 --type 1 -u myuser
+uv run gauger login myuser             # sign in once; token → OS keyring
+uv run gauger status -u myuser         # tank report; no password needed now
+uv run gauger status -u myuser --json  # machine-readable (cron / scripts / HA)
+uv run gauger levels -u myuser 7       # reading history for tank key 7
+uv run gauger catalogs                 # monitor models + tank presets (no auth)
+uv run gauger validate 00012345 --type 1 -u myuser
 ```
 
 Passwords are prompted with hidden input — never passed on the command line
@@ -64,7 +68,7 @@ Under 10% the gauge turns red and flags `LOW!`, matching the app's threshold.
 Global options go **before** the subcommand:
 
 ```bash
-uv run gremlin [global options] <command> [command options]
+uv run gauger [global options] <command> [command options]
 ```
 
 | Global | Purpose |
@@ -140,7 +144,7 @@ pinned by a test):
 
 | Path | Purpose |
 |---|---|
-| `gremlin/` | the package: `models.py` (pydantic wire contracts), `auth.py`, `transport.py` (two httpx clients = the app's two hosts), `api/` endpoint groups, `cli.py` |
+| `gauger/` | the package: `models.py` (pydantic wire contracts), `auth.py`, `transport.py` (two httpx clients = the app's two hosts), `api/` endpoint groups, `cli.py` |
 | `tests/` | 29 respx-mocked contract tests, fully offline |
 | `reference/gremlin_client.py` | zero-dependency stdlib client — run directly with `python reference/gremlin_client.py -u user` |
 | `hermes_strings.py` | HBC v74–v96 string-table extractor — the tool used to diff v5.9.5 |

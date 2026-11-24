@@ -1,6 +1,6 @@
 """GremlinClient — the facade composing the endpoint-group mixins.
 
-    from gremlin import GremlinClient
+    from gauger import GremlinClient
 
     client = GremlinClient()
     client.login("user", "pass")          # or client.use_token(...)

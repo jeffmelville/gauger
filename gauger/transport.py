@@ -1,7 +1,7 @@
 """httpx client construction, logging event hooks, and API error mapping.
 
 The API has two bases with different joining conventions (see
-``gremlin.config.Hosts``); this module builds one ``httpx.Client`` per base,
+``gauger.config.Hosts``); this module builds one ``httpx.Client`` per base,
 mirroring the app's own two axios instances.
 """
 
@@ -16,7 +16,7 @@ from .auth import GremlinAuth
 from .config import DEFAULT_TIMEOUT, USER_AGENT, Hosts
 from .exceptions import AuthenticationError, GremlinAPIError
 
-LOG = logging.getLogger("gremlin.transport")
+LOG = logging.getLogger("gauger.transport")
 
 _SENSITIVE = {"x-access-token", "authorization", "cookie"}
 

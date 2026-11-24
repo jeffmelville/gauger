@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 DEFAULT_TIMEOUT = 20.0
 TENANT_CODE = "5f668b7e-8901-4638-afbd-10379facf6f3"
-USER_AGENT = "gremlin-tank-client/2.0"
+USER_AGENT = "gauger/3.0"
 DEVICE_AP = "http://192.168.4.1"
 MONITOR_TYPE_TMS = "TMS"
 

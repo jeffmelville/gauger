@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from gremlin.models import (
+from gauger.models import (
     ConstantsResponse,
     Level,
     RecoverUsernameResult,
@@ -48,7 +48,7 @@ def test_tank_display_name_app_rule():
 
 def test_tank_keys_and_names_accept_wire_numbers():
     """Regression: the live API sends tank keys (and numeric names) as JSON numbers."""
-    from gremlin.models import ConsumerData
+    from gauger.models import ConsumerData
 
     data = ConsumerData.model_validate({
         "customerName": "Jane Doe",
@@ -68,7 +68,7 @@ def test_tank_keys_and_names_accept_wire_numbers():
 
 
 def test_wire_string_float_integral_coerces_cleanly():
-    from gremlin.models import ConsumerData
+    from gauger.models import ConsumerData
 
     data = ConsumerData.model_validate({"accountNum": 12345.0, "tanks": []})
     assert data.account_num == "12345"   # not "12345.0"

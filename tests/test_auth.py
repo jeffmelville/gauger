@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import respx
 
-from gremlin.exceptions import AuthenticationError
+from gauger.exceptions import AuthenticationError
 from tests.conftest import CONSUMER, consumer_data_payload, sign_in_payload
 
 

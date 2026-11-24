@@ -9,7 +9,7 @@ from typing import Optional, Union
 from ..config import MONITOR_TYPE_TMS
 from ..models import ValidateResult
 
-LOG = logging.getLogger("gremlin.provisioning")
+LOG = logging.getLogger("gauger.provisioning")
 
 
 class ProvisioningAPI:

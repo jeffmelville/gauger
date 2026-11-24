@@ -40,7 +40,7 @@ def test_device_set_upload_endpoint_sends_tek_settings(client):
 
 @respx.mock
 def test_device_set_upload_endpoint_uses_tms_config(client):
-    from gremlin.models import TmsConfigResponse
+    from gauger.models import TmsConfigResponse
 
     client.tms_config = TmsConfigResponse.model_validate(
         {"monitorAPI": {"url": "http://monitors.example/", "port": 999}})
