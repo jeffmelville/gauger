@@ -46,6 +46,34 @@ def test_tank_display_name_app_rule():
     assert Tank(key="9", name=None).display_name == "Tank #?"
 
 
+def test_tank_keys_and_names_accept_wire_numbers():
+    """Regression: the live API sends tank keys (and numeric names) as JSON numbers."""
+    from gremlin.models import ConsumerData
+
+    data = ConsumerData.model_validate({
+        "customerName": "Jane Doe",
+        "accountNum": 123456,                      # numeric account numbers too
+        "tanks": [
+            {"key": 16618, "name": 1, "lastDeliveryDate": "2026-10-12"},
+            {"key": 17001, "name": "Garage"},
+        ],
+    })
+
+    assert data.account_num == "123456"
+    tank1, tank2 = data.tanks
+    assert tank1.key == "16618" and isinstance(tank1.key, str)
+    assert tank1.name == "1"
+    assert tank1.display_name == "Tank #1"
+    assert tank2.display_name == "Garage"
+
+
+def test_wire_string_float_integral_coerces_cleanly():
+    from gremlin.models import ConsumerData
+
+    data = ConsumerData.model_validate({"accountNum": 12345.0, "tanks": []})
+    assert data.account_num == "12345"   # not "12345.0"
+
+
 def test_recover_username_parses_epoch_ms():
     result = RecoverUsernameResult.model_validate({
         "success": True,

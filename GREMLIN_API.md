@@ -109,7 +109,7 @@ All three are on `https://support.paygo.net`, require `x-access-token`, and are 
 
 Auth: `x-access-token`.
 
-Response *(shape inferred from modules 1488 / 1192)*:
+Response *(shape verified against the live server, Nov 2026)*:
 
 ```json
 {
@@ -124,14 +124,19 @@ Response *(shape inferred from modules 1488 / 1192)*:
   "phoneNumber": "5555551234",
   "tanks": [
     {
-      "key":              "3",           // opaque tank/container key — used for /levels
-      "name":             "1",           // display name; app rewrites to "Tank #"+name when non-numeric
+      "key":              16618,          // JSON NUMBER — opaque tank/container key, used for /levels
+      "name":             1,              // numeric names are numbers too; app renders "Tank #"+name
       "lastDeliveryDate": "2026-10-12",  // "YYYY-MM-DD" or absent
       "nextDeliveryDate": "2026-11-29"   // "YYYY-MM-DD" or absent
     }
   ]
 }
 ```
+
+> **Note — `key` and numeric `name` are JSON numbers on the wire** (verified live:
+> `"key": 16618`). The app never notices because JS coerces during string
+> interpolation; strictly-typed clients must convert before using the key in the
+> `/levels` path. `accountNum` may likewise arrive as a number rather than a string.
 
 ### 4.2 `GET /consumer/api/tanks/{key}/levels` — reading history
 

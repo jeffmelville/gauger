@@ -46,6 +46,25 @@ WireDate = Annotated[date, BeforeValidator(_coerce_date)]
 WireMsEpoch = Annotated[datetime, BeforeValidator(_ms_epoch)]
 
 
+def _to_str(value: Any) -> Any:
+    """Coerce wire numbers to strings.
+
+    The live API sends tank keys (and numeric tank names) as JSON numbers;
+    the app never notices because JS interpolates them into URLs. Keys are
+    opaque tokens to us, so accept both wire forms.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else str(value)
+    return value
+
+
+WireString = Annotated[str, BeforeValidator(_to_str)]
+
+
 def _json_string(value: Any) -> Any:
     """Decode the API's JSON-in-JSON columns (result[0].MonitorType etc.)."""
     return json.loads(value) if isinstance(value, str) else value
@@ -111,8 +130,8 @@ class Level(Wire):
 
 
 class Tank(Wire):
-    key: str
-    name: Optional[str] = None
+    key: WireString                        # the wire sends a JSON number (e.g. 16618)
+    name: Optional[WireString] = None       # numeric names arrive as numbers too
     last_delivery: Optional[WireDate] = Field(default=None, alias="lastDeliveryDate")
     next_delivery: Optional[WireDate] = Field(default=None, alias="nextDeliveryDate")
 
@@ -128,7 +147,7 @@ class ConsumerData(Wire):
     """``GET /consumer/api`` — customer record + tank list."""
 
     customer_name: Optional[str] = Field(default=None, alias="customerName")
-    account_num: Optional[Union[str, int]] = Field(default=None, alias="accountNum")
+    account_num: Optional[WireString] = Field(default=None, alias="accountNum")
     address: Optional[Address] = None
     phone_number: Optional[str] = Field(default=None, alias="phoneNumber")
     tanks: List[Tank] = Field(default_factory=list)
@@ -137,8 +156,8 @@ class ConsumerData(Wire):
 class TankStatus(Wire):
     """Computed tank snapshot (the dashboard data model, app module 1488/1264)."""
 
-    key: str
-    name: Optional[str] = None
+    key: WireString
+    name: Optional[WireString] = None
     percent: Optional[int] = None          # floor(clamp(percent, 0, 100)); None = no reading
     latest: Optional[Level] = None         # newest reading == current status
     levels: List[Level] = Field(default_factory=list)

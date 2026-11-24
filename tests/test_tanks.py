@@ -32,8 +32,8 @@ def test_levels_capped_at_30(client):
 @respx.mock
 def test_get_tank_status_mirrors_app_rules(client):
     respx.get(f"{CONSUMER}/consumer/api").respond(json=consumer_data_payload())
-    respx.get(f"{CONSUMER}/consumer/api/tanks/7/levels").respond(json=levels_payload(3))
-    respx.get(f"{CONSUMER}/consumer/api/tanks/9/levels").respond(json={"levels": []})
+    respx.get(f"{CONSUMER}/consumer/api/tanks/16618/levels").respond(json=levels_payload(3))
+    respx.get(f"{CONSUMER}/consumer/api/tanks/17001/levels").respond(json={"levels": []})
 
     report = client.get_tank_status()
 
@@ -41,6 +41,7 @@ def test_get_tank_status_mirrors_app_rules(client):
     assert len(report.tanks) == 2
 
     tank1, tank2 = report.tanks
+    assert tank1.key == "16618"                      # int key coerced to opaque string
     assert tank1.display_name == "Tank #1"          # numeric name → prefixed (app rule)
     assert tank1.percent == 40                       # newest level (2026-11-20): floor(40.0)
     assert tank1.latest.volume == 500.0
@@ -51,9 +52,9 @@ def test_get_tank_status_mirrors_app_rules(client):
 @respx.mock
 def test_percent_clamped_to_0_100(client):
     respx.get(f"{CONSUMER}/consumer/api").respond(json=consumer_data_payload())
-    respx.get(f"{CONSUMER}/consumer/api/tanks/7/levels").respond(
+    respx.get(f"{CONSUMER}/consumer/api/tanks/16618/levels").respond(
         json={"levels": [{"readingDate": "2026-11-20", "percent": 250.0}]})
-    respx.get(f"{CONSUMER}/consumer/api/tanks/9/levels").respond(
+    respx.get(f"{CONSUMER}/consumer/api/tanks/17001/levels").respond(
         json={"levels": [{"readingDate": "2026-11-20", "percent": -5.0}]})
 
     report = client.get_tank_status()
@@ -74,8 +75,8 @@ def test_levels_start_date_param_sent(client):
 @respx.mock
 def test_days_window_computes_start_date(client):
     respx.get(f"{CONSUMER}/consumer/api").respond(json=consumer_data_payload())
-    respx.get(f"{CONSUMER}/consumer/api/tanks/7/levels").respond(json=levels_payload(2))
-    respx.get(f"{CONSUMER}/consumer/api/tanks/9/levels").respond(json={"levels": []})
+    respx.get(f"{CONSUMER}/consumer/api/tanks/16618/levels").respond(json=levels_payload(2))
+    respx.get(f"{CONSUMER}/consumer/api/tanks/17001/levels").respond(json={"levels": []})
 
     client.get_tank_status(days=30)
 

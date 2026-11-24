@@ -34,15 +34,16 @@ def sign_in_payload(username="alice"):
 
 
 def consumer_data_payload():
+    # keys and numeric names arrive as JSON NUMBERS on the live wire
     return {
         "customerName": "Jane Doe",
         "accountNum": "A-99",
         "address": {"line1": "1 Oil Ln", "city": "Anytown", "state": "NY", "postalCode": "12345"},
         "phoneNumber": "5551234567",
         "tanks": [
-            {"key": "7", "name": "1", "lastDeliveryDate": "2026-10-12",
+            {"key": 16618, "name": 1, "lastDeliveryDate": "2026-10-12",
              "nextDeliveryDate": "2026-11-29"},
-            {"key": "9", "name": "Garage", "lastDeliveryDate": None, "nextDeliveryDate": None},
+            {"key": 17001, "name": "Garage", "lastDeliveryDate": None, "nextDeliveryDate": None},
         ],
     }
 

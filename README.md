@@ -130,6 +130,7 @@ pinned by a test):
 | numeric tank names render as `Tank #<name>` | `Tank.display_name` |
 | stale `nextDeliveryDate` (date+1 in the past) is hidden | `TankStatus.next_delivery_active` |
 | levels window uses `?startDate=` (v5.9.5) | `--days` / `start_date=` |
+| tank keys/names/account numbers arrive as JSON **numbers** on the wire | `models.WireString` coercion |
 | constants are JSON-encoded strings *inside* JSON | `models.JsonEncoded` |
 | `/tms/validate` retries only while the server says `canRetry` | `ProvisioningAPI.wait_for_monitor` |
 | tenant code GUID on password changes | `config.TENANT_CODE` |
