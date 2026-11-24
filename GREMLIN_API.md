@@ -461,7 +461,9 @@ All authenticated with `x-access-token` where the app is logged in. The old
    → sort by readingDate desc for history (cap 30 to mirror the app)
 ```
 
-A complete, runnable implementation of this recipe is provided in **`gremlin_client.py`** (stdlib-only).
+A complete, runnable implementation of this recipe is provided in two forms:
+the **`gremlin` package + `gremlin` CLI** (httpx/pydantic/typer — `uv run gremlin status …`),
+and **`reference/gremlin_client.py`** (stdlib-only, runs anywhere with no dependencies).
 
 ---
 
