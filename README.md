@@ -206,3 +206,7 @@ uv run pytest  # contract, async, and CLI tests; no network needed
 ## License
 
 MIT — as declared in `pyproject.toml`.
+
+## AI authorship
+
+This repository is entirely AI-coded.
