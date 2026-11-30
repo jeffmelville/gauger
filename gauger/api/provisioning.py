@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import time
 from typing import Optional, Union
 
 from ..config import MONITOR_TYPE_TMS
@@ -15,9 +15,9 @@ LOG = logging.getLogger("gauger.provisioning")
 class ProvisioningAPI:
     """Endpoints on the consumer host (GREMLIN_API.md §6)."""
 
-    def validate_monitor(self, serial: str, monitor_type: int) -> ValidateResult:
+    async def validate_monitor(self, serial: str, monitor_type: int) -> ValidateResult:
         """POST /tms/validate {serial, monitorType} — app uses a 4.5 s timeout."""
-        data = self._consumer_json(
+        data = await self._consumer_json(
             "POST",
             "/tms/validate",
             json_body={"serial": serial, "monitorType": monitor_type},
@@ -25,7 +25,7 @@ class ProvisioningAPI:
         )
         return ValidateResult.model_validate(data)
 
-    def wait_for_monitor(
+    async def wait_for_monitor(
         self,
         serial: str,
         monitor_type: int,
@@ -37,27 +37,28 @@ class ProvisioningAPI:
         This is *semantic* polling, distinct from transport retries: the
         server itself reports ``canRetry``/``canContinue`` (verified live), so
         a plain loop driven by the response model is the honest encoding.
+        The delay is asynchronous and therefore cancellable.
         """
-        result = self.validate_monitor(serial, monitor_type)
+        result = await self.validate_monitor(serial, monitor_type)
         for _ in range(attempts - 1):
             if result.can_continue or not result.can_retry:
                 return result
             LOG.debug("validate: %s — retrying in %.0fs",
                       result.retry_message or "not ready", delay)
-            time.sleep(delay)
-            result = self.validate_monitor(serial, monitor_type)
+            await asyncio.sleep(delay)
+            result = await self.validate_monitor(serial, monitor_type)
         return result
 
-    def map_monitor_to_tank(
+    async def map_monitor_to_tank(
         self, tank_key: Union[str, int], serial_number: str, monitor_type: str = MONITOR_TYPE_TMS
     ) -> dict:
         """POST /api/subscribers/{sub}/containers/{tankKey}/monitors {serialNumber, type}."""
         path = f"/api/subscribers/{self.subscriber_id}/containers/{tank_key}/monitors"
-        return self._consumer_json(
+        return await self._consumer_json(
             "POST", path, json_body={"serialNumber": serial_number, "type": monitor_type}
         )
 
-    def install_geometry(
+    async def install_geometry(
         self,
         tank_key: Union[str, int],
         *,
@@ -96,4 +97,4 @@ class ProvisioningAPI:
             "containerGeometryKey": int(container_geometry_key),
         }
         path = f"/api/subscribers/{self.subscriber_id}/containers/{tank_key}/monitors"
-        return self._consumer_json("PUT", path, json_body=body)
+        return await self._consumer_json("PUT", path, json_body=body)

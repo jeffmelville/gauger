@@ -1,9 +1,10 @@
-"""Token storage and the httpx auth flow (automatic re-login on 401)."""
+"""Token storage and the async httpx auth flow (automatic re-login on 401)."""
 
 from __future__ import annotations
 
+import asyncio
 import os
-from typing import Callable, Optional
+from typing import Awaitable, Callable, Optional
 
 import httpx
 
@@ -16,6 +17,10 @@ class TokenStore:
     ``gauger``, keyed by username — mirroring the app's
     AsyncStorage keys. A missing or broken keyring backend falls back to the
     ``GREMLIN_TOKEN`` environment variable, then to in-memory only.
+
+    The synchronous methods remain available for direct use. Async clients
+    use the ``aget``/``aset``/``aclear`` counterparts, which move keyring I/O
+    off the event loop.
     """
 
     SERVICE = "gauger"
@@ -65,6 +70,20 @@ class TokenStore:
             except Exception:
                 pass
 
+    async def aget(self, username: Optional[str] = None) -> Optional[str]:
+        """Async :meth:`get`; keyring/env access runs in a worker thread."""
+        return await asyncio.to_thread(self.get, username)
+
+    async def aset(
+        self, token: str, username: Optional[str] = None, persist: bool = True
+    ) -> None:
+        """Async :meth:`set`; persistence runs in a worker thread."""
+        await asyncio.to_thread(self.set, token, username, persist)
+
+    async def aclear(self, username: Optional[str] = None) -> None:
+        """Async :meth:`clear`; persistence runs in a worker thread."""
+        await asyncio.to_thread(self.clear, username)
+
 
 class GremlinAuth(httpx.Auth):
     """Injects ``x-access-token`` on every request; re-logs-in once on 401.
@@ -79,15 +98,20 @@ class GremlinAuth(httpx.Auth):
     def __init__(
         self,
         store: TokenStore,
-        relogin: Optional[Callable[[], str]] = None,
+        relogin: Optional[
+            Callable[[Optional[str], int], Awaitable[Optional[str]]]
+        ] = None,
         can_relogin: Optional[Callable[[], bool]] = None,
+        session_version: Optional[Callable[[], int]] = None,
     ):
         self._store = store
         self._relogin = relogin
         self._can_relogin = can_relogin or (lambda: relogin is not None)
+        self._session_version = session_version or (lambda: 0)
 
-    def auth_flow(self, request: httpx.Request):
-        token = self._store.get()
+    async def async_auth_flow(self, request: httpx.Request):
+        token = await self._store.aget()
+        version = self._session_version()
         if token:
             request.headers["x-access-token"] = token
         response = yield request
@@ -96,6 +120,7 @@ class GremlinAuth(httpx.Auth):
             and self._relogin is not None
             and self._can_relogin()
         ):
-            fresh = self._relogin()  # raises AuthenticationError on failure
-            request.headers["x-access-token"] = fresh
-            yield request  # replay; this response becomes the caller's result
+            fresh = await self._relogin(token, version)
+            if fresh:
+                request.headers["x-access-token"] = fresh
+                yield request  # replay; this response becomes the caller's result

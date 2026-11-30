@@ -2,10 +2,14 @@
 
 Global options (before the subcommand): ``--host``, ``--timeout``,
 ``--no-keyring``, ``-v`` — e.g. ``gauger --host legacy status -u alice``.
+
+The library is async; each CLI invocation bridges into one event loop around
+its complete command workflow.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json as _json
 import logging
 from datetime import date, timedelta
@@ -66,7 +70,7 @@ def _client() -> GremlinClient:
     return GremlinClient(hosts=hosts, timeout=_state["timeout"], use_keyring=_state["use_keyring"])
 
 
-def _authenticate(
+async def _authenticate(
     client: GremlinClient,
     username: str,
     password: Optional[str],
@@ -78,13 +82,13 @@ def _authenticate(
     if token:
         client.use_token(token, subscriber_id=subscriber_id, dealer_id=dealer_id, username=username)
         return
-    stored = client.token_store.get(username)
+    stored = await client.token_store.aget(username)
     if password is None and stored:
         client.use_token(stored, username=username)
         return
     if password is None:
         password = typer.prompt("Password", hide_input=True)
-    client.login(username, password)
+    await client.login(username, password)
 
 
 def _gauge(percent: Optional[int]) -> Text:
@@ -158,6 +162,69 @@ def _auth_opts():
     )
 
 
+async def _fetch_status(
+    username: str,
+    password: Optional[str],
+    token: Optional[str],
+    subscriber_id: Optional[str],
+    dealer_id: Optional[str],
+    days: Optional[int],
+) -> TankStatusReport:
+    async with _client() as client:
+        await _authenticate(client, username, password, token, subscriber_id, dealer_id)
+        return await client.get_tank_status(days=days)
+
+
+async def _fetch_levels(
+    username: str,
+    password: Optional[str],
+    token: Optional[str],
+    subscriber_id: Optional[str],
+    dealer_id: Optional[str],
+    tank_key: str,
+    start_date: Optional[str],
+):
+    async with _client() as client:
+        await _authenticate(client, username, password, token, subscriber_id, dealer_id)
+        return await client.get_tank_levels(tank_key, start_date=start_date)
+
+
+async def _sign_in(username: str, password: str):
+    async with _client() as client:
+        await client.login(username, password)
+        return client.username, client.subscriber_id, client.dealer_id
+
+
+async def _logout(username: str) -> None:
+    async with _client() as client:
+        await client.token_store.aclear(username)
+
+
+async def _fetch_catalogs():
+    async with _client() as client:
+        types = await client.get_monitor_types()
+        geometries = await client.get_container_geometries()
+        return types, geometries
+
+
+async def _fetch_validation(
+    serial: str,
+    monitor_type: int,
+    attempts: int,
+    delay: float,
+    username: str,
+    password: Optional[str],
+    token: Optional[str],
+    subscriber_id: Optional[str],
+    dealer_id: Optional[str],
+) -> ValidateResult:
+    async with _client() as client:
+        await _authenticate(client, username, password, token, subscriber_id, dealer_id)
+        return await client.wait_for_monitor(
+            serial, monitor_type, attempts=attempts, delay=delay
+        )
+
+
 @app.command()
 def status(
     days: Optional[int] = typer.Option(
@@ -172,15 +239,13 @@ def status(
     dealer_id: Optional[str] = _auth_opts()["dealer_id"],
 ):
     """Customer + tank fill-level report."""
-    client = _client()
     try:
-        _authenticate(client, username, password, token, subscriber_id, dealer_id)
-        report = client.get_tank_status(days=days)
+        report = asyncio.run(
+            _fetch_status(username, password, token, subscriber_id, dealer_id, days)
+        )
     except (AuthenticationError, GremlinAPIError) as exc:
         ERR.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1)
-    finally:
-        client.close()
     if as_json:
         OUT.print_json(report.model_dump_json(by_alias=True, indent=2))
     else:
@@ -200,18 +265,18 @@ def levels(
     dealer_id: Optional[str] = _auth_opts()["dealer_id"],
 ):
     """Reading history for one tank (newest first, capped at 30)."""
-    client = _client()
+    start = None
+    if days and days > 0:
+        start = (date.today() - timedelta(days=days)).isoformat()
     try:
-        _authenticate(client, username, password, token, subscriber_id, dealer_id)
-        start = None
-        if days and days > 0:
-            start = (date.today() - timedelta(days=days)).isoformat()
-        history = client.get_tank_levels(tank_key, start_date=start)
+        history = asyncio.run(
+            _fetch_levels(
+                username, password, token, subscriber_id, dealer_id, tank_key, start
+            )
+        )
     except (AuthenticationError, GremlinAPIError) as exc:
         ERR.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1)
-    finally:
-        client.close()
     if as_json:
         rows = [_json.loads(lv.model_dump_json(by_alias=True)) for lv in history]
         OUT.print_json(_json.dumps(rows, indent=2))
@@ -235,41 +300,34 @@ def login(
     password: Optional[str] = typer.Option(None, "-p"),
 ):
     """Sign in and store the token in the OS keyring for later runs."""
-    client = _client()
+    password = password or typer.prompt("Password", hide_input=True)
     try:
-        client.login(username, password or typer.prompt("Password", hide_input=True))
+        signed_in, subscriber_id, dealer_id = asyncio.run(_sign_in(username, password))
         OUT.print(
-            f"[green]Signed in[/green] as {client.username} "
-            f"(subscriberId={client.subscriber_id}, dealerId={client.dealer_id})."
+            f"[green]Signed in[/green] as {signed_in} "
+            f"(subscriberId={subscriber_id}, dealerId={dealer_id})."
         )
         OUT.print("Token stored in the OS keyring — future commands won't need the password.")
     except (AuthenticationError, GremlinAPIError) as exc:
         ERR.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1)
-    finally:
-        client.close()
 
 
 @app.command()
 def logout(username: str = typer.Argument(...)):
     """Remove the stored token from the OS keyring."""
-    client = _client()
-    client.token_store.clear(username)
+    asyncio.run(_logout(username))
     OUT.print(f"Removed stored token for {username!r} (if any).")
 
 
 @app.command()
 def catalogs(as_json: bool = typer.Option(False, "--json")):
     """Monitor types + tank geometry presets (constants/ams; no auth needed)."""
-    client = _client()
     try:
-        types = client.get_monitor_types()
-        geometries = client.get_container_geometries()
+        types, geometries = asyncio.run(_fetch_catalogs())
     except GremlinAPIError as exc:
         ERR.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1)
-    finally:
-        client.close()
     if as_json:
         rows = [_json.loads(t.model_dump_json(by_alias=True)) for t in types]
         OUT.print_json(_json.dumps(rows, indent=2))
@@ -304,16 +362,16 @@ def validate(
     dealer_id: Optional[str] = _auth_opts()["dealer_id"],
 ):
     """POST /tms/validate and poll until the server allows install to continue."""
-    client = _client()
     try:
-        _authenticate(client, username, password, token, subscriber_id, dealer_id)
-        result: ValidateResult = client.wait_for_monitor(
-            serial, monitor_type, attempts=attempts, delay=delay)
+        result = asyncio.run(
+            _fetch_validation(
+                serial, monitor_type, attempts, delay,
+                username, password, token, subscriber_id, dealer_id,
+            )
+        )
     except (AuthenticationError, GremlinAPIError) as exc:
         ERR.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1)
-    finally:
-        client.close()
     if as_json:
         OUT.print_json(result.model_dump_json(by_alias=True, indent=2))
         return

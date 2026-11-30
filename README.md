@@ -13,7 +13,7 @@ Everything the app does on the wire, this repo reproduces — and documents:
 - **[`GREMLIN_API.md`](GREMLIN_API.md)** — full endpoint reference: hosts, auth
   model, request/response shapes, quirks, and the v5.1.5 → v5.9.5 delta
   (host moves to `brite2.com`, dead services, new `?startDate=` param)
-- **`gauger` package + CLI** — typed, tested, production-shaped client
+- **`gauger` package + CLI** — typed, tested, production-shaped async client
   (httpx, pydantic, tenacity, typer, rich, keyring)
 - **`reference/gremlin_client.py`** — the same API in one zero-dependency
   stdlib file that runs anywhere, no install required
@@ -76,7 +76,7 @@ uv run gauger [global options] <command> [command options]
 | `--host current\|legacy\|<url>` | `current` → `https://brite2.com` (v5.9.5), `legacy` → `https://support.paygo.net` (v5.1.5, still live), or any base URL |
 | `--timeout SECONDS` | per-request timeout (default 20, the app's own setting) |
 | `--no-keyring` | don't read/write the OS credential store |
-| `-v / --verbose` | DEBUG log of every HTTP request/response (token masked) |
+| `-v / --verbose` | DEBUG request/response metadata log (headers masked; bodies redacted) |
 
 | Command | Purpose | Notable options |
 |---|---|---|
@@ -92,22 +92,52 @@ Commands needing auth accept `-u/--username`, `-p/--password`,
 
 ## Using it as a library
 
+Every network method is native asyncio:
+
 ```python
-from gremlin import GremlinClient
+import asyncio
 
-with GremlinClient() as client:
-    client.login("myuser", "mypassword")   # or client.use_token(...)
-    report = client.get_tank_status()
-    for tank in report.tanks:
-        print(tank.display_name, f"{tank.percent}%", tank.volume_gallons)
+from gauger import GremlinClient
 
-    # every endpoint group is available, typed by pydantic models:
-    #   client.get_consumer_data()          -> ConsumerData
-    #   client.get_tank_levels(7)           -> list[Level]
-    #   client.get_monitor_types()          -> list[MonitorType]
-    #   client.wait_for_monitor("00012345", 1)
-    #   client.device_set_wifi(ssid, password)   # monitor setup AP
+
+async def main() -> None:
+    async with GremlinClient() as client:
+        await client.login("myuser", "mypassword")   # or client.use_token(...)
+        report = await client.get_tank_status()
+        for tank in report.tanks:
+            print(tank.display_name, f"{tank.percent}%", tank.volume_gallons)
+
+        # every endpoint group is available, typed by pydantic models:
+        #   await client.get_consumer_data()          -> ConsumerData
+        #   await client.get_tank_levels(7)           -> list[Level]
+        #   await client.get_monitor_types()          -> list[MonitorType]
+        #   await client.wait_for_monitor("00012345", 1)
+        #   await client.device_set_wifi(ssid, password)   # monitor setup AP
+
+
+asyncio.run(main())
 ```
+
+`use_token()` stays synchronous because it only updates in-memory state and
+does not perform keyring or network I/O. A client should be created, used, and
+closed within one event loop; `async with` or `await client.close()` releases
+both HTTP connection pools.
+
+### Upgrading from 3.x
+
+Version 4.0 converted `GremlinClient` from synchronous to asynchronous:
+
+| 3.x | 4.x |
+|---|---|
+| `with GremlinClient() as client:` | `async with GremlinClient() as client:` |
+| `client.login(...)` | `await client.login(...)` |
+| `client.get_tank_status()` | `await client.get_tank_status()` |
+| `client.close()` | `await client.close()` |
+| `client.use_token(...)` | `client.use_token(...)` (unchanged) |
+
+The models, exception types, CLI commands, wire behavior, timeouts, and
+retry rules are unchanged. Provisioning polling and login backoff now sleep
+asynchronously and are cancellable.
 
 ### How auth works
 
@@ -119,6 +149,10 @@ with GremlinClient() as client:
 - On a 401 **with** credentials in memory, `GremlinAuth` re-signs-in once and
   replays the request automatically; without credentials you get the server's
   own error message
+- Concurrent 401s share one re-login: an async lock plus a request/session
+  version check prevents a refresh storm
+- Keyring access is moved to a worker thread so OS credential stores cannot
+  block the event loop
 - `login()` retries transport failures (app-style ×5) but never retries bad
   credentials
 
@@ -145,16 +179,16 @@ pinned by a test):
 | Path | Purpose |
 |---|---|
 | `gauger/` | the package: `models.py` (pydantic wire contracts), `auth.py`, `transport.py` (two httpx clients = the app's two hosts), `api/` endpoint groups, `cli.py` |
-| `tests/` | 29 respx-mocked contract tests, fully offline |
-| `reference/gremlin_client.py` | zero-dependency stdlib client — run directly with `python reference/gremlin_client.py -u user` |
+| `tests/` | respx-mocked contract, async, and CLI tests — fully offline |
+| `reference/gremlin_client.py` | zero-dependency synchronous stdlib client — run directly with `python reference/gremlin_client.py -u user` |
 | `hermes_strings.py` | HBC v74–v96 string-table extractor — the tool used to diff v5.9.5 |
 | `GREMLIN_API.md` | the full API reference + evidence index |
 
 ## Development
 
 ```bash
-uv sync        # includes the dev group (pytest, respx)
-uv run pytest  # 29 contract tests, no network needed
+uv sync        # includes the dev group (pytest, pytest-asyncio, respx)
+uv run pytest  # contract, async, and CLI tests; no network needed
 ```
 
 ## Notes & quirks

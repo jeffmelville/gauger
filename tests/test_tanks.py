@@ -10,10 +10,10 @@ from tests.conftest import CONSUMER, consumer_data_payload, levels_payload
 
 
 @respx.mock
-def test_levels_sorted_newest_first(client):
+async def test_levels_sorted_newest_first(client):
     respx.get(f"{CONSUMER}/consumer/api/tanks/7/levels").respond(json=levels_payload(3))
 
-    levels = client.get_tank_levels("7")
+    levels = await client.get_tank_levels("7")
 
     assert [lv.reading_date for lv in levels] == sorted(
         (lv.reading_date for lv in levels), reverse=True)
@@ -21,21 +21,21 @@ def test_levels_sorted_newest_first(client):
 
 
 @respx.mock
-def test_levels_capped_at_30(client):
+async def test_levels_capped_at_30(client):
     respx.get(f"{CONSUMER}/consumer/api/tanks/7/levels").respond(json=levels_payload(35))
 
-    levels = client.get_tank_levels("7")
+    levels = await client.get_tank_levels("7")
 
     assert len(levels) == 30  # app rule (module 1488)
 
 
 @respx.mock
-def test_get_tank_status_mirrors_app_rules(client):
+async def test_get_tank_status_mirrors_app_rules(client):
     respx.get(f"{CONSUMER}/consumer/api").respond(json=consumer_data_payload())
     respx.get(f"{CONSUMER}/consumer/api/tanks/16618/levels").respond(json=levels_payload(3))
     respx.get(f"{CONSUMER}/consumer/api/tanks/17001/levels").respond(json={"levels": []})
 
-    report = client.get_tank_status()
+    report = await client.get_tank_status()
 
     assert report.customer.customer_name == "Jane Doe"
     assert len(report.tanks) == 2
@@ -50,35 +50,35 @@ def test_get_tank_status_mirrors_app_rules(client):
 
 
 @respx.mock
-def test_percent_clamped_to_0_100(client):
+async def test_percent_clamped_to_0_100(client):
     respx.get(f"{CONSUMER}/consumer/api").respond(json=consumer_data_payload())
     respx.get(f"{CONSUMER}/consumer/api/tanks/16618/levels").respond(
         json={"levels": [{"readingDate": "2026-11-20", "percent": 250.0}]})
     respx.get(f"{CONSUMER}/consumer/api/tanks/17001/levels").respond(
         json={"levels": [{"readingDate": "2026-11-20", "percent": -5.0}]})
 
-    report = client.get_tank_status()
+    report = await client.get_tank_status()
 
     assert report.tanks[0].percent == 100           # floor(clamp(250 → 100))
     assert report.tanks[1].percent == 0              # floor(clamp(-5 → 0))
 
 
 @respx.mock
-def test_levels_start_date_param_sent(client):
+async def test_levels_start_date_param_sent(client):
     route = respx.get(f"{CONSUMER}/consumer/api/tanks/7/levels").respond(json=levels_payload(2))
 
-    client.get_tank_levels("7", start_date="2026-11-01")
+    await client.get_tank_levels("7", start_date="2026-11-01")
 
     assert "startDate=2026-11-01" in str(respx.calls.last.request.url)
 
 
 @respx.mock
-def test_days_window_computes_start_date(client):
+async def test_days_window_computes_start_date(client):
     respx.get(f"{CONSUMER}/consumer/api").respond(json=consumer_data_payload())
     respx.get(f"{CONSUMER}/consumer/api/tanks/16618/levels").respond(json=levels_payload(2))
     respx.get(f"{CONSUMER}/consumer/api/tanks/17001/levels").respond(json={"levels": []})
 
-    client.get_tank_status(days=30)
+    await client.get_tank_status(days=30)
 
     url = str(respx.calls.last.request.url)
     assert "startDate=" in url  # v5.9.5 app behavior: bounded levels query

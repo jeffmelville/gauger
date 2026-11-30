@@ -5,6 +5,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+import httpx
+from tenacity import (
+    AsyncRetrying,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
+
 from ..config import TENANT_CODE
 from ..models import (
     ChangePasswordResult,
@@ -24,37 +32,34 @@ def _created_on() -> str:
 class AccountAPI:
     """Endpoints on the consumer host (see GREMLIN_API.md §5)."""
 
-    def _sign_in_raw(self, username: str, password: str) -> SignInResponse:
-        data = self._consumer_json(
+    async def _sign_in_raw(self, username: str, password: str) -> SignInResponse:
+        data = await self._consumer_json(
             "POST", "/consumer/signIn", json_body={"username": username, "password": password}
         )
         return SignInResponse.model_validate(data)
 
-    def sign_in(self, username: str, password: str) -> SignInResponse:
+    async def sign_in(self, username: str, password: str) -> SignInResponse:
         """POST /consumer/signIn → token + user; stores the token for reuse."""
-        resp = self._sign_in_raw(username, password)
-        self._apply_session(resp, username)
+        resp = await self._sign_in_raw(username, password)
+        await self._apply_session(resp, username)
         self._credentials = (username, password)  # in-memory only; enables 401 re-login
         return resp
 
-    def login(self, username: str, password: str, max_attempts: int = 5) -> SignInResponse:
+    async def login(self, username: str, password: str, max_attempts: int = 5) -> SignInResponse:
         """App-style login: sign-in + /tms/config, retrying transport errors.
 
         Mirrors the app's ×5 retry (module 1510). Authentication failures are
-        never retried.
+        never retried, and the backoff sleeps asynchronously.
         """
-        import httpx
-        from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait_exponential
-
-        for attempt in Retrying(
+        async for attempt in AsyncRetrying(
             stop=stop_after_attempt(max_attempts),
             wait=wait_exponential(multiplier=0.5, max=8),
             retry=retry_if_exception_type(httpx.TransportError),
             reraise=True,
         ):
-            with attempt:
-                resp = self.sign_in(username, password)
-                self.get_tms_config()
+            async with attempt:
+                resp = await self.sign_in(username, password)
+                await self.get_tms_config()
                 return resp
         raise AssertionError("unreachable")  # pragma: no cover
 
@@ -71,11 +76,11 @@ class AccountAPI:
         self.subscriber_id = subscriber_id
         self.dealer_id = dealer_id
 
-    def get_username_available(self, username: str) -> bool:
-        data = self._consumer_json("GET", f"/consumer/usernameAvailable/{username}")
+    async def get_username_available(self, username: str) -> bool:
+        data = await self._consumer_json("GET", f"/consumer/usernameAvailable/{username}")
         return UsernameAvailableResult.model_validate(data).is_available
 
-    def register(
+    async def register(
         self,
         *,
         username: str,
@@ -96,16 +101,16 @@ class AccountAPI:
             "serialNumber": serial_number,
         }
         return RegisterResult.model_validate(
-            self._consumer_json("POST", "/consumer/register", json_body=body)
+            await self._consumer_json("POST", "/consumer/register", json_body=body)
         )
 
-    def recover_username(self, email: str, serial_number: str) -> RecoverUsernameResult:
+    async def recover_username(self, email: str, serial_number: str) -> RecoverUsernameResult:
         body = {"email": email, "serialNumber": serial_number}
         return RecoverUsernameResult.model_validate(
-            self._consumer_json("POST", "/consumer/recoverUsername", json_body=body)
+            await self._consumer_json("POST", "/consumer/recoverUsername", json_body=body)
         )
 
-    def change_password(
+    async def change_password(
         self, username: str, new_password: str, confirm_new_password: str
     ) -> ChangePasswordResult:
         """POST /consumer/changePassword — no token needed; carries the app's tenant code."""
@@ -116,10 +121,10 @@ class AccountAPI:
             "code": TENANT_CODE,
         }
         return ChangePasswordResult.model_validate(
-            self._consumer_json("POST", "/consumer/changePassword", json_body=body)
+            await self._consumer_json("POST", "/consumer/changePassword", json_body=body)
         )
 
-    def change_password_consumer(
+    async def change_password_consumer(
         self, old_password: str, new_password: str, reenter_password: str
     ) -> ChangePasswordResult:
         """POST /consumer/changePasswordConsumer — authenticated variant (app module 1507)."""
@@ -130,27 +135,29 @@ class AccountAPI:
             "code": TENANT_CODE,
         }
         return ChangePasswordResult.model_validate(
-            self._consumer_json("POST", "/consumer/changePasswordConsumer", json_body=body)
+            await self._consumer_json("POST", "/consumer/changePasswordConsumer", json_body=body)
         )
 
-    def delete_account(self, username: str) -> DeleteResult:
+    async def delete_account(self, username: str) -> DeleteResult:
         return DeleteResult.model_validate(
-            self._consumer_json("POST", "/consumer/delete", json_body={"username": username})
+            await self._consumer_json(
+                "POST", "/consumer/delete", json_body={"username": username}
+            )
         )
 
     # -- v5.9.5 replacements for the retired alert service (GREMLIN_API.md §8.3) --
 
-    def send_verification_code(self, username: str) -> object:
+    async def send_verification_code(self, username: str) -> object:
         """POST /consumer/recoverUsername/sendcode {username, createdOn}."""
-        return self._consumer_json(
+        return await self._consumer_json(
             "POST",
             "/consumer/recoverUsername/sendcode",
             json_body={"username": username, "createdOn": _created_on()},
         )
 
-    def check_verification_code(self, email: str, code: str) -> object:
+    async def check_verification_code(self, email: str, code: str) -> object:
         """POST /consumer/recoverUsername/checkcode {email, code, createdOn}."""
-        return self._consumer_json(
+        return await self._consumer_json(
             "POST",
             "/consumer/recoverUsername/checkcode",
             json_body={"email": email, "code": code, "createdOn": _created_on()},

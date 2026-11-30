@@ -12,16 +12,18 @@ from ..transport import api_json, api_text
 class TankAPI:
     """Endpoints on the consumer host; authenticated via x-access-token."""
 
-    def get_tms_config(self) -> TmsConfigResponse:
+    async def get_tms_config(self) -> TmsConfigResponse:
         """GET /tms/config → monitor ingest endpoint (SURL/SPORT for devices)."""
-        self.tms_config = TmsConfigResponse.model_validate(self._consumer_json("GET", "/tms/config"))
+        self.tms_config = TmsConfigResponse.model_validate(
+            await self._consumer_json("GET", "/tms/config")
+        )
         return self.tms_config
 
-    def get_consumer_data(self) -> ConsumerData:
+    async def get_consumer_data(self) -> ConsumerData:
         """GET /consumer/api — customer record + tank list."""
-        return ConsumerData.model_validate(self._consumer_json("GET", "/consumer/api"))
+        return ConsumerData.model_validate(await self._consumer_json("GET", "/consumer/api"))
 
-    def get_tank_levels(
+    async def get_tank_levels(
         self, tank_key: Union[str, int], start_date: Optional[Union[date, str]] = None
     ) -> List[Level]:
         """GET /consumer/api/tanks/{key}/levels — reading history.
@@ -34,29 +36,32 @@ class TankAPI:
         if start_date is not None:
             sd = start_date.isoformat() if isinstance(start_date, date) else str(start_date)
             params = {"startDate": sd}
-        data = self._consumer_json(
+        data = await self._consumer_json(
             "GET", f"/consumer/api/tanks/{tank_key}/levels", params=params
         )
         levels = [Level.model_validate(x) for x in ((data or {}).get("levels") or [])]
         levels.sort(key=lambda lv: lv.reading_date, reverse=True)
         return levels[:30]
 
-    def get_tank_status(self, days: Optional[int] = None) -> TankStatusReport:
+    async def get_tank_status(self, days: Optional[int] = None) -> TankStatusReport:
         """High-level query: customer + every tank with current status and history.
 
-        Reproduces the dashboard's request sequence (one /consumer/api, then one
-        /levels per tank) and its post-processing: percent = floor(clamp(0,100)),
-        ``"Tank #N"`` name fallback, top-30 newest-first history.
-        ``days`` bounds each levels query to ``startDate = today - N`` (app style).
+        Reproduces the dashboard's request sequence (one /consumer/api, then
+        sequential /levels calls per tank) and its post-processing:
+        percent = floor(clamp(0,100)), ``"Tank #N"`` name fallback, top-30
+        newest-first history. ``days`` bounds each levels query to
+        ``startDate = today - N`` (app style).
         """
-        data = self.get_consumer_data()
+        data = await self.get_consumer_data()
         start: Optional[date] = None
         if days is not None:
             start = date.today() - timedelta(days=days)
 
         tanks: List[TankStatus] = []
         for tank in data.tanks:
-            levels = self.get_tank_levels(tank.key, start_date=start) if tank.key else []
+            levels = (
+                await self.get_tank_levels(tank.key, start_date=start) if tank.key else []
+            )
             latest = levels[0] if levels else None
             percent: Optional[int] = None
             if latest is not None and latest.percent is not None:
@@ -74,22 +79,26 @@ class TankAPI:
             )
         return TankStatusReport(customer=data, tanks=tanks)
 
-    def get_logo(self) -> str:
+    async def get_logo(self) -> str:
         """GET /consumer/api/subscribers/{id}/logo → dealer logo URL string."""
-        response = self._consumer.get(f"/consumer/api/subscribers/{self.subscriber_id}/logo")
+        response = await self._consumer.get(
+            f"/consumer/api/subscribers/{self.subscriber_id}/logo"
+        )
         return api_text(response)
 
-    def get_dealer_contacts(self) -> Any:
+    async def get_dealer_contacts(self) -> Any:
         """GET /consumer/api/subscribers/{id}/tmsContacts?dealerId={id}."""
         params = {"dealerId": self.dealer_id} if self.dealer_id else None
-        response = self._consumer.get(
+        response = await self._consumer.get(
             f"/consumer/api/subscribers/{self.subscriber_id}/tmsContacts", params=params
         )
         return api_json(response)
 
-    def set_notification_pref(
+    async def set_notification_pref(
         self, expo_token: str, notify: bool, username: Optional[str] = None
     ) -> Any:
         """POST /consumer/api/notification/notify — push prefs (v5.9.5)."""
         body = {"username": username or self.username, "tokens": expo_token, "notify": notify}
-        return self._consumer_json("POST", "/consumer/api/notification/notify", json_body=body)
+        return await self._consumer_json(
+            "POST", "/consumer/api/notification/notify", json_body=body
+        )

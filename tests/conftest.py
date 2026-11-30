@@ -1,11 +1,11 @@
-"""Shared fixtures: a keyring-free client + live-verified wire payloads."""
+"""Shared fixtures: a keyring-free async client + live-verified wire payloads."""
 
 from __future__ import annotations
 
 import json
 from datetime import date, timedelta
 
-import pytest
+import pytest_asyncio
 
 from gauger import GremlinClient
 
@@ -14,11 +14,13 @@ CATALOGS = "https://tank-monitor.brite2.com/"
 DEVICE = "http://192.168.4.1"
 
 
-@pytest.fixture
-def client():
+@pytest_asyncio.fixture
+async def client():
     c = GremlinClient(use_keyring=False)
-    yield c
-    c.close()
+    try:
+        yield c
+    finally:
+        await c.close()
 
 
 def sign_in_payload(username="alice"):

@@ -17,21 +17,21 @@ SETUP_HTML = """<html><body>
 
 
 @respx.mock
-def test_device_get_info_scrapes_serial_and_ssids(client):
+async def test_device_get_info_scrapes_serial_and_ssids(client):
     respx.get(f"{DEVICE}/").respond(200, text=SETUP_HTML)
 
-    info = client.device_get_info()
+    info = await client.device_get_info()
 
     assert info.monitor_serial == "12345"  # leading zeros stripped (app rule)
     assert info.ssids == ["HomeNet", "FBI Surveillance Van"]
 
 
 @respx.mock
-def test_device_set_upload_endpoint_sends_tek_settings(client):
+async def test_device_set_upload_endpoint_sends_tek_settings(client):
     client.tms_config = None  # force the fallback path
     route = respx.post(f"{DEVICE}/data?command=send").respond(200, text="")
 
-    client.device_set_upload_endpoint()
+    await client.device_set_upload_endpoint()
 
     body = respx.calls.last.request.content.decode()
     assert body == "TEKSettings={'SURL':'http://monitors.angusenergy.net/','SPORT':'344'}"
@@ -39,24 +39,24 @@ def test_device_set_upload_endpoint_sends_tek_settings(client):
 
 
 @respx.mock
-def test_device_set_upload_endpoint_uses_tms_config(client):
+async def test_device_set_upload_endpoint_uses_tms_config(client):
     from gauger.models import TmsConfigResponse
 
     client.tms_config = TmsConfigResponse.model_validate(
         {"monitorAPI": {"url": "http://monitors.example/", "port": 999}})
     respx.post(f"{DEVICE}/data?command=send").respond(200, text="")
 
-    client.device_set_upload_endpoint()
+    await client.device_set_upload_endpoint()
 
     body = respx.calls.last.request.content.decode()
     assert body == "TEKSettings={'SURL':'http://monitors.example/','SPORT':'999'}"
 
 
 @respx.mock
-def test_device_set_wifi_json_body(client):
+async def test_device_set_wifi_json_body(client):
     respx.post(f"{DEVICE}/config?command=wifi").respond(200, text="")
 
-    client.device_set_wifi("HomeNet", "wifipass")
+    await client.device_set_wifi("HomeNet", "wifipass")
 
     assert respx.calls.last.request.url == f"{DEVICE}/config?command=wifi"
     assert '"ssid":"HomeNet"' in respx.calls.last.request.content.decode().replace(" ", "")

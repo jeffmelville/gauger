@@ -1,6 +1,6 @@
 [project]
 name = "gauger"
-version = "3.0.0"
+version = "4.0.0"
 description = "Client library and CLI for the Angus Energy GREMLIN tank monitoring consumer API (reverse-engineered)"
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,6 +21,7 @@ gauger = "gauger.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8.2",
+    "pytest-asyncio>=0.24",
     "respx>=0.21",
 ]
 
@@ -34,3 +35,5 @@ packages = ["gauger"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
