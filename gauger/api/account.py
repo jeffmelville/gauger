@@ -57,7 +57,7 @@ class AccountAPI:
             retry=retry_if_exception_type(httpx.TransportError),
             reraise=True,
         ):
-            async with attempt:
+            with attempt:
                 resp = await self.sign_in(username, password)
                 await self.get_tms_config()
                 return resp
